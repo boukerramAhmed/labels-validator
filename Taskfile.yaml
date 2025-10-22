@@ -1,0 +1,113 @@
+version: '3'
+
+tasks:
+
+  build:
+    desc: "Build le conteneur de production"
+    cmds:
+      - sudo docker build -t boukerram/labels-mutator:{{.CLI_ARGS}} --target production .
+  push:
+    desc: "Push le conteneur de production"
+    dotenv: [".env"]
+    cmds:
+      - sudo docker login -u "$DOCKER_HUB_USERNAME" -p "$DOCKER_HUB_PASSWORD"
+      - sudo docker push boukerram/labels-mutator:{{.CLI_ARGS}}
+
+      
+  clean-env:
+    desc: "Supprime l'environnement virtuel"
+    cmds:
+      - rm -rf .venv
+      - echo "✅ Environnement virtuel supprimé"
+
+  install-env:
+    desc: "Installe les dépendances localement"
+    cmds:
+      - uv sync
+      - echo "✅ Dépendances installées dans .venv"
+
+  test-local:
+    desc: "Lance les tests localement"
+    cmds:
+      - .venv/bin/pytest -v -s
+
+  up:
+    desc: "Démarre tous les services Docker Compose"
+    cmds:
+      - sudo docker compose up webhook -d
+   
+  down:
+    desc: "Arrête tous les services Docker Compose"
+    cmds:
+      - sudo docker compose stop webhook
+    
+  logs:
+    desc: "Affiche les logs des services Docker"
+    cmds:
+      - sudo docker compose logs -f webhook
+    
+  restart:
+    desc: "Redémarre tous les services Docker"
+    cmds:
+      - sudo docker compose restart webhook
+
+  status:
+    desc: "Affiche le statut des services Docker"
+    cmds:
+      - sudo docker compose ps
+
+  build-dev:
+    desc: "Build le conteneur de développement"
+    cmds:
+      - docker compose --profile dev build webhook-dev
+
+  up-dev:
+    desc: "Démarre le conteneur de développement"
+    cmds:
+      -  sudo docker compose --profile dev up -d
+
+  down-dev:
+    desc: "Arrête le conteneur de développement"
+    cmds:
+      - sudo docker compose --profile dev down
+
+
+  test-watch:
+    desc: "Lance les tests en mode watch"
+    cmds:
+      - docker compose --profile dev up -d webhook-dev
+      - docker exec k8s-webhook-dev pytest -v --watch
+
+  test-cov:
+    desc: "Lance les tests avec coverage"
+    cmds:
+      - docker compose --profile dev up -d webhook-dev
+      - docker exec k8s-webhook-dev pytest --cov=app --cov-report=html --cov-report=term
+
+  shell:
+    desc: "Ouvre un shell dans le conteneur dev"
+    cmds:
+      - sudo docker exec -it k8s-webhook-dev bash
+
+  logs-dev:
+    desc: "Affiche les logs du conteneur dev"
+    cmds:
+      - sudo docker compose --profile dev logs -f webhook-dev
+
+  format:
+    desc: "Formate le code avec black et isort"
+    cmds:
+      - docker exec k8s-webhook-dev black app/ tests/
+      - docker exec k8s-webhook-dev isort app/ tests/
+
+  lint:
+    desc: "Vérifie le code avec flake8 et mypy"
+    cmds:
+      - sudo docker exec k8s-webhook-dev flake8 app/ tests/
+      - sudo docker exec k8s-webhook-dev mypy app/
+
+  clean:
+    desc: "Nettoie les conteneurs et images"
+    cmds:
+      - sudo docker compose down -v
+      - sudo docker system prune -f
