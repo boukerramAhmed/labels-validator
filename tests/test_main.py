@@ -2,12 +2,10 @@ import pytest
 import json
 import base64
 from fastapi.testclient import TestClient
-from app.main import app, create_patch, should_mutate_pod, get_labels_to_add
+from app.main import app, create_patch, should_mutate_pod, get_labels_to_add, check_prefix,check_suffix
 from httpx import AsyncClient
 import pytest
 client = TestClient(app)
-
-
 
 class TestWebhook:
     """Tests pour le mutating webhook."""
@@ -64,7 +62,7 @@ class TestWebhook:
         }
         assert  should_mutate_pod(pod_spec) == is_mutate
 
-
+    
     def test_get_labels_to_add(self):
         """Test de la génération des labels à ajouter."""
         pod_spec = {
@@ -77,11 +75,66 @@ class TestWebhook:
         }
         
         labels = get_labels_to_add(pod_spec)
-        
         assert labels["auto-labeled"] == "true"
         assert labels["webhook-version"] == "1.0.2"
         assert labels["auto-namespace"] == "test-namespace"
         assert labels["auto-app"] == "test-app"
+
+    @pytest.mark.parametrize("key,value,prefix,is_valid",[
+        ("auto-labeled","true","mutator", False),
+        ("app","test-app", "mutator",False),
+        ("team","develop", "mutator",False),
+        ("mutator-team","develop", "mutator",True),
+        ("mutator-app","develop", "mutator",True),
+        ("mutator-app","develop", "departement",False),
+        ("departement-app","develop", "departement",True),
+
+    ])
+    def test_labels_prefix(self,key,value,prefix,is_valid):
+        pod_spec = {
+            "namespace": "test-namespace",
+            "object": {
+                "metadata": {
+                    "annotations": {"app": "test-app"},
+                    "labels": {
+                        key: value
+                    }
+                    
+                }
+            }
+        }
+        is_valid_label,k = check_prefix(pod_spec=pod_spec,prefix=prefix)
+        assert  is_valid_label == is_valid
+        _key = k if not is_valid_label else None
+        assert k == _key
+    
+    @pytest.mark.parametrize("key,value,suffix,is_valid",[
+        ("auto-labeled","true","mutator", False),
+        ("app","test-app", "mutator",False),
+        ("team","develop", "mutator",False),
+        ("team-mutator","develop", "mutator",True),
+        ("app-mutator","develop", "mutator",True),
+        ("app-mutator","develop", "departement",False),
+        ("app-departement","develop", "departement",True),
+
+    ])
+    def test_labels_suffix(self,key,value,suffix,is_valid):
+        pod_spec = {
+            "namespace": "test-namespace",
+            "object": {
+                "metadata": {
+                    "annotations": {"app": "test-app"},
+                    "labels": {
+                        key: value
+                    }
+                    
+                }
+            }
+        }
+        is_valid_label,k = check_suffix(pod_spec=pod_spec,suffix=suffix)
+        assert  is_valid_label == is_valid
+        _key = k if not is_valid_label else None
+        assert k == _key
 
 class TestMutateEndpoint:
     """Tests pour l'endpoint de mutation."""

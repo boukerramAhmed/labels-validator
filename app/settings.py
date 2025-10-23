@@ -11,6 +11,7 @@ class Settings(BaseSettings):
     WEBHOOK_VERSION: str = "1.0.0"
     TEAM_DEV: str = "forge"
     LABELS_TO_ADD: Dict[str, str] = Field(default_factory=dict)
+    LABEL_PREFIX: Optional[str] = None
     
     @model_validator(mode='after')
     def set_default_labels(self):

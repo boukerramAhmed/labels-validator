@@ -29,7 +29,6 @@ def create_patch(labels_to_add: Dict[str, str]) -> str:
 
 def should_mutate_pod(pod_spec: Dict[str, Any]) -> bool:
     """Checks if the pod should be mutated."""
-    
     # do not mutate pods in kube-system or kube-public namespaces
     namespace = pod_spec.get("namespace", "")
     if namespace.startswith("kube-"):
@@ -42,6 +41,19 @@ def should_mutate_pod(pod_spec: Dict[str, Any]) -> bool:
         return False
     return True
 
+def check_prefix(pod_spec: Dict[str, Any],prefix)-> (bool,str):
+    """Check label prefix"""
+    for k in pod_spec.get("object", {}).get("metadata", {}).get("labels", {}):
+        if not k.startswith(prefix):
+            return False, k
+    return True, None
+
+def check_suffix(pod_spec: Dict[str, Any],suffix)-> (bool,str):
+    """Check label suffix"""
+    for k in pod_spec.get("object", {}).get("metadata", {}).get("labels", {}):
+        if not k.endswith(suffix):
+            return False, k
+    return True, None
 
 def get_labels_to_add(pod_spec: Dict[str, Any]) -> Dict[str, str]:
     """Détermine quels labels ajouter au pod."""
