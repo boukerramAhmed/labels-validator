@@ -1,7 +1,7 @@
 import json
 import base64
 from app.models import AdmissionReview, AdmissionResponse
-from app.settings import settings
+from app.settings import get_settings
 from typing import Dict, Any, Optional
 from fastapi import FastAPI, Request
 from pydantic import BaseModel
@@ -11,7 +11,7 @@ import logging
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-app = FastAPI(title="Pod Label Mutating Webhook", version=settings.WEBHOOK_VERSION)
+app = FastAPI(title="Pod Label Mutating Webhook")
 
 
 def create_patch(labels_to_add: Dict[str, str]) -> str:
@@ -41,9 +41,9 @@ def should_mutate_pod(pod_spec: Dict[str, Any]) -> bool:
         return False
     return True
 
-def check_prefix(pod_spec: Dict[str, Any],prefix)-> (bool,str):
+def check_prefix(labels: Dict[str, Any],prefix)-> (bool,str):
     """Check label prefix"""
-    for k in pod_spec.get("object", {}).get("metadata", {}).get("labels", {}):
+    for k in labels:
         if not k.startswith(prefix):
             return False, k
     return True, None
@@ -56,6 +56,8 @@ def check_suffix(pod_spec: Dict[str, Any],suffix)-> (bool,str):
     return True, None
 
 def get_labels_to_add(pod_spec: Dict[str, Any]) -> Dict[str, str]:
+    settings = get_settings()
+
     """Détermine quels labels ajouter au pod."""
     labels = settings.LABELS_TO_ADD.copy()    
     labels["auto-labeled"] = "true"
@@ -65,6 +67,8 @@ def get_labels_to_add(pod_spec: Dict[str, Any]) -> Dict[str, str]:
 @app.post("/mutate")
 async def mutate_pod(request: Request):
     """Endpoint principal pour la mutation des pods."""
+    settings = get_settings()
+
     try:
         body = await request.json()
         # logger.info(f"Received admission review: {json.dumps(body, indent=2)}")
@@ -78,9 +82,17 @@ async def mutate_pod(request: Request):
                 allowed=True
             )
         else:
-            
             if settings.LABEL_PREFIX:
-                is_valid_label,k = check_prefix(pod_spec=request_info,prefix=settings.LABEL_PREFIX)
+                
+                print("labels to add", settings.LABELS_TO_ADD)
+                labels = {}
+                for k, v in settings.LABELS_TO_ADD.items():
+                    print(f"Label to add: {k}={v}")
+                    labels[f"{settings.LABEL_PREFIX}{k}"] = v
+                print("Labels after prefixing:", labels)
+                labels = request_info.get("object", {}).get("metadata", {}).get("labels", {})
+                is_valid_label,k = check_prefix(labels=labels,prefix=settings.LABEL_PREFIX)
+                
                 if not is_valid_label:
                     logger.info(f"Pod has invalid label prefix on key: {k}, allowing without mutation")
                     return {
@@ -160,6 +172,8 @@ async def health_check():
 
 @app.get("/")
 async def root():
+    settings = get_settings()
+
     """Root endpoint avec information sur le webhook."""
     return {
         "name": "Pod Label Mutating Webhook",
