@@ -3,7 +3,7 @@ import base64
 from app.models import AdmissionReview, AdmissionResponse
 from app.settings import settings
 from typing import Dict, Any, Optional
-from fastapi import FastAPI, Request, HTTPException
+from fastapi import FastAPI, Request
 from pydantic import BaseModel
 import logging
 
@@ -58,14 +58,7 @@ def check_suffix(pod_spec: Dict[str, Any],suffix)-> (bool,str):
 def get_labels_to_add(pod_spec: Dict[str, Any]) -> Dict[str, str]:
     """Détermine quels labels ajouter au pod."""
     labels = settings.LABELS_TO_ADD.copy()    
-    # Ajouter des labels basés sur le namespace
-    namespace = pod_spec.get("namespace", "default")
-    labels["auto-namespace"] = namespace
-    
-    # Ajouter des labels basés sur les annotations du pod
-    annotations = pod_spec.get("object", {}).get("metadata", {}).get("annotations", {})
-    if "app" in annotations:
-        labels["auto-app"] = annotations["app"]
+    labels["auto-labeled"] = "true"
     
     return labels
 
@@ -74,23 +67,53 @@ async def mutate_pod(request: Request):
     """Endpoint principal pour la mutation des pods."""
     try:
         body = await request.json()
-        logger.info(f"Received admission review: {json.dumps(body, indent=2)}")
+        # logger.info(f"Received admission review: {json.dumps(body, indent=2)}")
         admission_review = AdmissionReview(**body)
         request_info = admission_review.request
         
         if request_info.get("kind", {}).get("kind") != "Pod":
-            logger.info("Not a Pod resource, allowing without mutation")
+            # logger.info("Not a Pod resource, allowing without mutation")
             response = AdmissionResponse(
                 uid=request_info["uid"],
                 allowed=True
             )
         else:
+            
+            if settings.LABEL_PREFIX:
+                is_valid_label,k = check_prefix(pod_spec=request_info,prefix=settings.LABEL_PREFIX)
+                if not is_valid_label:
+                    logger.info(f"Pod has invalid label prefix on key: {k}, allowing without mutation")
+                    return {
+                        "apiVersion": "admission.k8s.io/v1",
+                        "kind": "AdmissionReview",
+                        "response": {
+                            "uid":request_info["uid"],
+                            "allowed": False,
+                            "status": {
+                                "message": f"Label '{k}' does not conform to required prefix '{settings.LABEL_PREFIX}'"
+                            }
+                        }
+                    }
+                    
+            if settings.LABEL_SUFFIX:
+                is_valid_label,k = check_suffix(pod_spec=request_info,suffix=settings.LABEL_SUFFIX)
+                if not is_valid_label:
+                    logger.info(f"Pod has invalid label suffix on key: {k}, allowing without mutation")
+                    return {
+                        "apiVersion": "admission.k8s.io/v1",
+                        "kind": "AdmissionReview",
+                        "response": {
+                            "uid":request_info["uid"],
+                            "allowed": False,
+                            "status": {
+                                "message": f"Label '{k}' does not conform to required suffix '{settings.LABEL_SUFFIX}'"
+                            }
+                        }
+                    }        
             if should_mutate_pod(request_info):
                 labels_to_add = get_labels_to_add(request_info)
                 patch = create_patch(labels_to_add)
-                
-                logger.info(f"Mutating pod with labels: {labels_to_add}")
-                
+                # logger.info(f"Mutating pod with labels: {labels_to_add}")
                 response = AdmissionResponse(
                     uid=request_info["uid"],
                     allowed=True,
@@ -98,7 +121,7 @@ async def mutate_pod(request: Request):
                     patchType="JSONPatch"
                 )
             else:
-                logger.info("Pod should not be mutated")
+                # logger.info("Pod should not be mutated")
                 response = AdmissionResponse(
                     uid=request_info["uid"],
                     allowed=True
@@ -111,7 +134,7 @@ async def mutate_pod(request: Request):
             "response": response.dict(exclude_none=True)
         }
         
-        logger.info(f"Sending response: {json.dumps(admission_response, indent=2)}")
+        # logger.info(f"Sending response: {json.dumps(admission_response, indent=2)}")
         return admission_response
         
     except Exception as e:
