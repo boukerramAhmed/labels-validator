@@ -1,0 +1,9 @@
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: dev-label-webhook
+data:
+  LABELS_TO_ADD: '{"team": "dev"}'
+  LABEL_PREFIX: 'prefix-'
+  LABEL_SUFFIX: 'suffix'

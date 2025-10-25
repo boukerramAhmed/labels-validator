@@ -18,8 +18,24 @@ spec:
       serviceAccountName: dev-label-webhook
       containers:
       - name: webhook
-        image: boukerram/labels-mutator:1.0.1-dev
+        image: boukerram/labels-mutator:v1.0.2-dev
         imagePullPolicy: Always
+        env:
+        - name: LABELS_TO_ADD 
+          valueFrom:
+            configMapKeyRef:
+              name: dev-label-webhook          
+              key: LABELS_TO_ADD 
+        - name: LABEL_PREFIX 
+          valueFrom:
+            configMapKeyRef:
+              name: dev-label-webhook          
+              key: LABEL_PREFIX 
+        - name: LABEL_SUFFIX 
+          valueFrom:
+            configMapKeyRef:
+              name: dev-label-webhook          
+              key: LABEL_SUFFIX 
         ports:
         - containerPort: 8443
           name: webhook

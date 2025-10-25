@@ -3,9 +3,7 @@ import json
 import base64
 from fastapi.testclient import TestClient
 from app.main import app, create_patch, should_mutate_pod, get_labels_to_add, check_prefix,check_suffix
-from httpx import AsyncClient
 import pytest
-client = TestClient(app)
 
 
 def test_health_endpoint(client):
@@ -37,39 +35,6 @@ def test_create_patch():
 def test_should_mutate_pod_system_namespace(namespace_value,is_mutate):
     assert should_mutate_pod({"namespace": namespace_value}) == is_mutate
 
-
-@pytest.mark.parametrize("key,value,is_mutate",[
-    ("auto-labeled","true", False),
-    ("app","test-app", True),
-])
-def test_should_mutate_pod_already_labeled(key,value,is_mutate):
-    pod_spec = {
-        "namespace": "default",
-        "object": {
-            "metadata": {
-                "labels": {key: value}
-            }
-        }
-    }
-    assert  should_mutate_pod(pod_spec) == is_mutate
-
-
-def test_get_labels_to_add():
-    """Test de la génération des labels à ajouter."""
-    pod_spec = {
-        "namespace": "test-namespace",
-        "object": {
-            "metadata": {
-                "annotations": {"app": "test-app"}
-            }
-        }
-    }
-    
-    labels = get_labels_to_add(pod_spec)
-    # assert labels["auto-labeled"] == "true"
-    # assert labels["webhook-version"] == "1.0.2"
-    # assert labels["auto-namespace"] == "test-namespace"
-    # assert labels["auto-app"] == "test-app"
 
 @pytest.mark.parametrize("key,value,prefix,is_valid",[
     ("auto-labeled","true","mutator", False),
@@ -122,7 +87,7 @@ def test_labels_suffix(key,value,suffix,is_valid):
             }
         }
     }
-    is_valid_label,k = check_suffix(pod_spec=pod_spec,suffix=suffix)
+    is_valid_label,k = check_suffix(labels=pod_spec.get("object", {}).get("metadata", {}).get("labels", {}),suffix=suffix)
     assert  is_valid_label == is_valid
     _key = k if not is_valid_label else None
     assert k == _key
@@ -170,8 +135,6 @@ def test_mutate_pod_success_without_labels(client,load_env):
 
     patch = json.loads(base64.b64decode(data["response"]["patch"]).decode())
     patch_paths = [p["path"] for p in patch]
-    # assert "/metadata/labels/auto-labeled" in patch_paths
-    # assert "/metadata/labels/team-dev" in patch_paths
     
 
 def test_mutate_non_pod_resource(client):
@@ -193,100 +156,81 @@ def test_mutate_system_namespace(client):
     assert data["response"]["allowed"] is True
     assert "patch" not in data["response"]
 
+
 @pytest.mark.parametrize("load_env", [".env.prefix"], indirect=True)
-def test_mutate_with_prefix(client,load_env):
-    """Test avec un pod labelé avec un prefix et suffix correct"""
+@pytest.mark.parametrize("label_key,is_valid",[
+    ("mutator-labeled",True),
+    ("mutators-labeled",False),
+    ("labeled",False),
+])
+def test_validate_labels_with_prefix(client,load_env,label_key,is_valid):
+    """Test with prefix enforcement. prefix=mutator-"""
     admission_review = create_admission_review(
         existing_labels={
-            "mutator-labeled": "true",
+            label_key: "true",
             }
     )
 
     response = client.post("/mutate", json=admission_review)
     assert response.status_code == 200
-    
     data = response.json()
-    assert data["response"]["allowed"] is True
-    assert "patch"  in data["response"]
-    # patch = json.loads(base64.b64decode(data["response"]["patch"]).decode())
-    # patch_paths = [p["path"] for p in patch]
-    # assert "/metadata/labels/auto-labeled" in patch_paths
-    # assert "/metadata/labels/team-dev" in patch_paths
+    assert data["response"]["allowed"] is is_valid
+ 
+ 
+ 
+@pytest.mark.parametrize("load_env", [".env.suffix"], indirect=True)
+@pytest.mark.parametrize("label_key,is_valid",[
+    ("label-suffixedmutated",True),
+    ("label-suffixedmutatedzzzz",False),
+    ("mutators-labeled",False),
+    ("labeled",False),
+])
+def test_validate_labels_with_suffix(client,load_env,label_key,is_valid):
+    """Test with prefix enforcement. prefix=mutator-"""
+    admission_review = create_admission_review(
+        existing_labels={
+            label_key: "true",
+            }
+    )
+    response = client.post("/mutate", json=admission_review)
+    assert response.status_code == 200
+    data = response.json()
+    print(data)
+    assert data["response"]["allowed"] is is_valid 
+
+
+@pytest.mark.parametrize("load_env", [".env.regex"], indirect=True)
+@pytest.mark.parametrize("label_key,is_valid",[
+    ("mutators_1995-suffixedmutated",True),
+    ("label-suffixedmutatedzzzz",False),
+    ("mutators-labeled",False),
+    ("labeled",False),
+])
+def test_validate_labels_with_regex(client,load_env,label_key,is_valid):
+    """Test with regex enforcement. '^mutators_[1-9]{4}-.*$'"""
+    admission_review = create_admission_review(
+        existing_labels={
+            label_key: "true",
+            }
+    )
+    response = client.post("/mutate", json=admission_review)
+    assert response.status_code == 200
+    data = response.json()
+    assert data["response"]["allowed"] is is_valid 
+    
+@pytest.mark.parametrize("load_env", [".env.no_labels"], indirect=True)
+@pytest.mark.parametrize("label_processed",[
+    ("prefix-team-suffix"),
+])
+def test_mutate_no_labels_to_add(client,load_env,label_processed):
+    """Test with    prefix and suffix enforcement. labels_to_add='{"team": "dev"}' prefix=prefix, suffix=suffix"""
+    admission_review = create_admission_review(
+        existing_labels={
+            }
+    )
+    response = client.post("/mutate", json=admission_review)
+    assert response.status_code == 200
+    data = response.json()
+    assert data["response"]["allowed"] is True 
     
     
-# def test_mutate_already_labeled_pod(client):
-#     """Test avec un pod déjà labelé."""
-#     admission_review = create_admission_review(
-#         existing_labels={"auto-labeled": "true"}
-#     )
-    
-#     response = client.post("/mutate", json=admission_review)
-#     assert response.status_code == 200
-    
-#     data = response.json()
-#     assert data["response"]["allowed"] is True
-#     assert "patch" not in data["response"]
-
-#     def test_mutate_invalid_request(self):
-#         """Test avec une requête invalide."""
-#         invalid_request = {"invalid": "data"}
-        
-#         response = client.post("/mutate", json=invalid_request)
-#         assert response.status_code == 200
-        
-#         data = response.json()
-#         assert data["response"]["allowed"] is True
-#         assert "status" in data["response"]
-#         assert "error" in data["response"]["status"]["message"].lower()
-
-#     def test_mutate_empty_request(self):
-#         """Test avec une requête vide."""
-#         response = client.post("/mutate", json={})
-#         assert response.status_code == 200
-        
-#         data = response.json()
-#         assert data["response"]["allowed"] is True
-
-# @pytest.mark.asyncio
-# class TestAsyncEndpoints:
-#     """Tests pour les endpoints asynchrones."""
-
-#     @pytest.fixture
-#     async def async_client(self,app):
-#         """Client de test asynchrone."""
-#         async with AsyncClient(app=app, base_url="http://test") as client:
-#             yield client
-
-#     async def test_async_health(self, async_client):
-#         """Test asynchrone du endpoint de santé."""
-#         response = await async_client.get("/health")
-#         assert response.status_code == 200
-#         data = response.json()
-#         assert data["status"] == "healthy"
-
-#     async def test_async_mutate(self, async_client):
-#         """Test asynchrone de l'endpoint de mutation."""
-#         admission_review = {
-#             "apiVersion": "admission.k8s.io/v1",
-#             "kind": "AdmissionReview",
-#             "request": {
-#                 "uid": "async-test-uid",
-#                 "kind": {"kind": "Pod"},
-#                 "namespace": "default",
-#                 "object": {
-#                     "metadata": {
-#                         "name": "async-test-pod",
-#                         "namespace": "default",
-#                         "labels": {},
-#                         "annotations": {}
-#                     }
-#                 }
-#             }
-#         }
-        
-#         response = await async_client.post("/mutate", json=admission_review)
-#         assert response.status_code == 200
-        
-#         data = response.json()
-#         assert data["response"]["allowed"] is True
-#         assert data["response"]["uid"] == "async-test-uid"

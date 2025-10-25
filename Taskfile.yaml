@@ -3,12 +3,13 @@ version: '3'
 tasks:
 
   build:
-    desc: "Build le conteneur de production"
+    desc: "Build le conteneur Docker pour la production avec docker build -- v1.0.0"
     cmds:
       - sudo docker build -t boukerram/labels-mutator:{{.CLI_ARGS}} --target production .
+    description: "Build le conteneur Docker pour la production avec docker build -- v1.0.0"
   push:
-    desc: "Push le conteneur de production"
-    dotenv: [".env"]
+    desc: "docker push  -- v1.0.0"  
+    dotenv: [".env"]  
     cmds:
       - sudo docker login -u "$DOCKER_HUB_USERNAME" -p "$DOCKER_HUB_PASSWORD"
       - sudo docker push boukerram/labels-mutator:{{.CLI_ARGS}}

@@ -4,7 +4,9 @@ from pydantic import BaseModel
 class AdmissionReview(BaseModel):
     apiVersion: str
     kind: str
-    request: Dict[str, Any]
+    request: Optional[Dict[str, Any]] = None
+    response: Optional[Dict[str, Any]] = None
+    
 
 class AdmissionResponse(BaseModel):
     uid: str
@@ -14,3 +16,6 @@ class AdmissionResponse(BaseModel):
     patchType: Optional[str] = None
     
     
+
+
+
