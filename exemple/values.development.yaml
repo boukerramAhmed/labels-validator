@@ -1,0 +1,18 @@
+webhook:
+  labelsToAdd:
+    team: dev
+    environment: production
+    app: myapp
+    owner: platform-team
+  labelPrefix: 'development-'
+  #labelSuffix: '-suffix'
+
+webhookNamespaceSelector: # {}
+  matchExpressions:
+    - key: kubernetes.io/metadata.name
+      operator: In
+      values:
+      - development
+  # matchLabels:
+      # webhook-enabled: "true"
+    

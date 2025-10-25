@@ -3,12 +3,13 @@ version: '3'
 tasks:
 
   build:
-    desc: "Build le conteneur de production"
+    desc: "Build le conteneur Docker pour la production avec docker build -- v1.0.0"
     cmds:
       - sudo docker build -t boukerram/labels-mutator:{{.CLI_ARGS}} --target production .
+    description: "Build le conteneur Docker pour la production avec docker build -- v1.0.0"
   push:
-    desc: "Push le conteneur de production"
-    dotenv: [".env"]
+    desc: "docker push  -- v1.0.0"  
+    dotenv: [".env"]  
     cmds:
       - sudo docker login -u "$DOCKER_HUB_USERNAME" -p "$DOCKER_HUB_PASSWORD"
       - sudo docker push boukerram/labels-mutator:{{.CLI_ARGS}}
@@ -111,3 +112,23 @@ tasks:
     cmds:
       - sudo docker compose down -v
       - sudo docker system prune -f
+  helm-install:
+    desc: "Installe Helm chart dans le cluster Kubernetes"
+    cmds:
+      - helm install labels-mutator ./helm/label-validator-chart
+  helm-uninstall:
+    desc: "Désinstalle Helm chart du cluster Kubernetes"
+    cmds:
+      - helm uninstall labels-mutator 
+  helm-upgrade:
+    desc: "Met à jour Helm chart dans le cluster Kubernetes"
+    cmds:
+      - helm upgrade labels-mutator ./helm/label-validator-chart
+  install-cert-manager:
+    desc: "Installe cert-manager dans le cluster Kubernetes"
+    cmds:
+      - helm install --debug cert-manager oci://quay.io/jetstack/charts/cert-manager --version v1.19.1 --namespace cert-manager --create-namespace  --set crds.enabled=true
+  uninstall-cert-manager:
+    desc: "Désinstalle cert-manager du cluster Kubernetes"
+    cmds:
+      - helm uninstall cert-manager --namespace cert-manager

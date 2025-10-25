@@ -1,41 +1,48 @@
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator
 from typing import Dict,Optional
+from functools import lru_cache
+import re
 
 
+def validate_label_prefix_pattern(pattern: str):
+    """Valide un pattern de préfixe de label."""
+    if not pattern:
+        return True
+    try:
+        return re.compile(pattern)
+    except re.error:
+        return False
+    
+    
 class Settings(BaseSettings):
     """Configuration de l'application webhook."""
-    
-    # Plus besoin de Field(env="...") en Pydantic V2
-    # Le nom de la variable correspond automatiquement à la variable d'environnement
+
     WEBHOOK_VERSION: str = "1.0.0"
     TEAM_DEV: str = "forge"
     LABELS_TO_ADD: Dict[str, str] = Field(default_factory=dict)
+    LABEL_PREFIX: Optional[str] = None
+    LABEL_SUFFIX: Optional[str] = None
+    LABEL_REGEX: Optional[str] = None
     
-    @model_validator(mode='after')
-    def set_default_labels(self):
-        """Définit les labels par défaut."""
-        if not self.LABELS_TO_ADD:
-            self.LABELS_TO_ADD = {
-                "auto-labeled": "true",
-                "webhook-version": self.WEBHOOK_VERSION,
-                "team-dev": self.TEAM_DEV
-            }
-        return self
-    
-    # Nouvelle syntaxe Pydantic V2 pour la configuration
     model_config = SettingsConfigDict(
-        env_file=".env",
-        env_file_encoding="utf-8",
         extra="ignore",
-        case_sensitive=True
+        case_sensitive=True,
+        env_file=None
     )
 
-def get_settings(env_file: Optional[str] = None) -> Settings:
-    """Factory function pour créer les settings avec un fichier .env spécifique."""
-    if env_file:
-        return Settings(_env_file=env_file)
+    @field_validator('LABEL_REGEX')
+    @classmethod
+    def validate_regex_pattern(cls, v: str):
+        if not v:  
+            return v
+        
+        if compiled_regex := validate_label_prefix_pattern(v):
+            return compiled_regex
+        raise ValueError(f"Invalid regex: '{v}'")
+    
+@lru_cache()
+def get_settings() -> Settings:
+    """Renvoie une instance des settings."""
     return Settings()
 
-
-settings = Settings()
